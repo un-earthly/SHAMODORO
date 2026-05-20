@@ -1,89 +1,694 @@
 <!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Welcome to Firebase Hosting</title>
-
-    <!-- update the version number as needed -->
-    <script defer src="/__/firebase/12.13.0/firebase-app-compat.js"></script>
-    <!-- include only the Firebase features as you need -->
-    <script defer src="/__/firebase/12.13.0/firebase-auth-compat.js"></script>
-    <script defer src="/__/firebase/12.13.0/firebase-database-compat.js"></script>
-    <script defer src="/__/firebase/12.13.0/firebase-firestore-compat.js"></script>
-    <script defer src="/__/firebase/12.13.0/firebase-functions-compat.js"></script>
-    <script defer src="/__/firebase/12.13.0/firebase-messaging-compat.js"></script>
-    <script defer src="/__/firebase/12.13.0/firebase-storage-compat.js"></script>
-    <script defer src="/__/firebase/12.13.0/firebase-analytics-compat.js"></script>
-    <script defer src="/__/firebase/12.13.0/firebase-remote-config-compat.js"></script>
-    <script defer src="/__/firebase/12.13.0/firebase-performance-compat.js"></script>
-    <!-- 
-      initialize the SDK after all desired features are loaded, set useEmulator to false
-      to avoid connecting the SDK to running emulators.
-    -->
-    <script defer src="/__/firebase/init.js?useEmulator=true"></script>
-
-    <style media="screen">
-      body { background: #ECEFF1; color: rgba(0,0,0,0.87); font-family: Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 0; }
-      #message { background: white; max-width: 360px; margin: 100px auto 16px; padding: 32px 24px; border-radius: 3px; }
-      #message h2 { color: #ffa100; font-weight: bold; font-size: 16px; margin: 0 0 8px; }
-      #message h1 { font-size: 22px; font-weight: 300; color: rgba(0,0,0,0.6); margin: 0 0 16px;}
-      #message p { line-height: 140%; margin: 16px 0 24px; font-size: 14px; }
-      #message a { display: block; text-align: center; background: #039be5; text-transform: uppercase; text-decoration: none; color: white; padding: 16px; border-radius: 4px; }
-      #message, #message a { box-shadow: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24); }
-      #load { color: rgba(0,0,0,0.4); text-align: center; font-size: 13px; }
-      @media (max-width: 600px) {
-        body, #message { margin-top: 0; background: white; box-shadow: none; }
-        body { border-top: 16px solid #ffa100; }
-      }
-    </style>
-  </head>
-  <body>
-    <div id="message">
-      <h2>Welcome</h2>
-      <h1>Firebase Hosting Setup Complete</h1>
-      <p>You're seeing this because you've successfully setup Firebase Hosting. Now it's time to go build something extraordinary!</p>
-      <a target="_blank" href="https://firebase.google.com/docs/hosting/">Open Hosting Documentation</a>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SHAMODORO</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0a0a;
+  --surface: #111111;
+  --border: #1e1e1e;
+  --red: #ff2d2d;
+  --red-dim: #3a0000;
+  --green: #00ff88;
+  --green-dim: #003320;
+  --yellow: #ffd600;
+  --yellow-dim: #2a2000;
+  --muted: #444444;
+  --text: #e8e8e8;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--text); font-family: 'Space Mono', monospace; min-height: 100vh; }
+.scanlines {
+  position: fixed; inset: 0; pointer-events: none; z-index: 1000;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,0.15), rgba(0,0,0,0.15) 1px, transparent 1px, transparent 2px);
+}
+#app { max-width: 520px; margin: 0 auto; padding: 24px 16px; position: relative; z-index: 1; }
+.panel { border: 1px solid var(--border); background: var(--surface); padding: 16px; margin-bottom: 16px; display: none; }
+.panel.active { display: block; }
+h1, h2, .display, .timer { font-family: 'Bebas Neue', sans-serif; }
+.timer { font-size: clamp(72px, 22vw, 160px); line-height: 1; text-align: center; letter-spacing: 0.02em; }
+.prestart { color: var(--yellow); }
+.running { color: var(--red); }
+.last-minute { color: var(--yellow); }
+.success { color: var(--green); }
+button {
+  border-radius: 0; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-family: 'Space Mono', monospace; text-transform: uppercase; padding: 10px 16px; cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+button:hover { background: var(--text); color: var(--bg); }
+input, select, textarea {
+  border-radius: 0; border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font-family: 'Space Mono', monospace; padding: 8px; width: 100%;
+}
+.progress-bar { height: 4px; background: var(--border); margin: 12px 0; }
+.progress-bar > div { height: 100%; background: currentColor; width: 0%; transition: width 250ms linear; }
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.header h1 { font-size: 28px; letter-spacing: 0.05em; }
+.streaks { display: flex; gap: 12px; font-family: 'Bebas Neue', sans-serif; font-size: 18px; }
+.streaks .fail { color: var(--red); }
+.streaks .win { color: var(--green); }
+.divider { height: 1px; background: var(--border); margin: 16px 0; }
+.presets { display: flex; gap: 8px; margin: 8px 0; }
+.presets button { flex: 1; }
+.integrity { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.history-item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.history-item:last-child { border-bottom: none; }
+.settings-row { margin-bottom: 12px; }
+.settings-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+#message-panel .message-text { font-size: 18px; line-height: 1.5; margin: 12px 0; }
+#message-panel .generating { color: var(--muted); font-style: italic; }
+#message-panel .while-away { color: var(--yellow); font-size: 12px; text-transform: uppercase; margin-bottom: 8px; }
+.collapse-btn { width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--border); padding: 8px 0; background: transparent; }
+.collapse-btn:hover { background: transparent; color: var(--text); text-decoration: underline; }
+.collapsed { display: none; }
+.actions { display: flex; gap: 8px; margin-top: 12px; }
+.actions button { flex: 1; }
+@media (max-width: 360px) {
+  .header { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .timer { font-size: 56px; }
+}
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+<div id="app">
+  <header class="header">
+    <h1>SHAMODORO</h1>
+    <div class="streaks">
+      <span class="fail" id="fail-streak">FAIL 0</span>
+      <span class="win" id="win-streak">WIN 0</span>
     </div>
-    <p id="load">Firebase SDK Loading&hellip;</p>
+  </header>
 
-    <script>
-      document.addEventListener('DOMContentLoaded', function() {
-        const loadEl = document.querySelector('#load');
-        // // 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥
-        // // The Firebase SDK is initialized and available here!
-        //
-        // firebase.auth().onAuthStateChanged(user => { });
-        // firebase.database().ref('/path/to/ref').on('value', snapshot => { });
-        // firebase.firestore().doc('/foo/bar').get().then(() => { });
-        // firebase.functions().httpsCallable('yourFunction')().then(() => { });
-        // firebase.messaging().requestPermission().then(() => { });
-        // firebase.storage().ref('/path/to/ref').getDownloadURL().then(() => { });
-        // firebase.analytics(); // call to activate
-        // firebase.analytics().logEvent('tutorial_completed');
-        // firebase.performance(); // call to activate
-        //
-        // // 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥
+  <div id="signin-panel" class="panel active">
+    <h2>IDENTIFY YOURSELF</h2>
+    <div class="divider"></div>
+    <button id="google-signin">Sign in with Google</button>
+  </div>
 
-        try {
-          let app = firebase.app();
-          let features = [
-            'auth', 
-            'database', 
-            'firestore',
-            'functions',
-            'messaging', 
-            'storage', 
-            'analytics', 
-            'remoteConfig',
-            'performance',
-          ].filter(feature => typeof app[feature] === 'function');
-          loadEl.textContent = `Firebase SDK loaded with ${features.join(', ')}`;
-        } catch (e) {
-          console.error(e);
-          loadEl.textContent = 'Error loading the Firebase SDK, check the console.';
+  <div id="setup-panel" class="panel">
+    <h2>SESSION SETUP</h2>
+    <div class="divider"></div>
+    <div class="settings-row">
+      <label>Task Title</label>
+      <input type="text" id="task-input" placeholder="What are you working on?" maxlength="120" />
+    </div>
+    <div class="settings-row">
+      <label>Duration</label>
+      <div class="presets">
+        <button data-min="15">15</button>
+        <button data-min="25">25</button>
+        <button data-min="45">45</button>
+        <button data-min="60">60</button>
+      </div>
+    </div>
+    <div class="settings-row">
+      <input type="number" id="duration-input" value="25" min="1" max="180" />
+    </div>
+    <button id="start-btn">START</button>
+  </div>
+
+  <div id="prestart-panel" class="panel">
+    <h2>COMMITTING IN</h2>
+    <div class="divider"></div>
+    <div class="timer prestart" id="prestart-timer">5</div>
+    <button id="cancel-prestart">CANCEL</button>
+  </div>
+
+  <div id="timer-panel" class="panel">
+    <h2 id="timer-task">TASK</h2>
+    <div class="divider"></div>
+    <div class="timer running" id="main-timer">25:00</div>
+    <div class="progress-bar"><div id="progress-fill"></div></div>
+    <div class="integrity" id="integrity-status">INTEGRITY: OK</div>
+    <div class="actions">
+      <button id="done-btn" style="border-color:var(--green);color:var(--green)">DONE</button>
+      <button id="bail-btn" style="border-color:var(--red);color:var(--red)">BAIL</button>
+    </div>
+  </div>
+
+  <div id="message-panel" class="panel">
+    <div id="away-banner" class="while-away collapsed">WHILE YOU WERE GONE</div>
+    <h2 id="message-title">RESOLVED</h2>
+    <div class="divider"></div>
+    <div class="message-text generating" id="message-text">Generating message...</div>
+    <div class="settings-row" id="recovery-row" style="display:none">
+      <label>Recovery Task</label>
+      <input type="text" id="recovery-input" placeholder="What will you do now?" />
+    </div>
+    <button id="new-session-btn">NEW SESSION</button>
+  </div>
+
+  <div id="history-panel" class="panel">
+    <button class="collapse-btn" id="history-toggle">SESSION HISTORY [-]</button>
+    <div id="history-content">
+      <div id="history-list"></div>
+      <div class="divider"></div>
+      <div id="stats-row" style="font-size:12px;color:var(--muted)"></div>
+    </div>
+  </div>
+
+  <div id="settings-panel" class="panel">
+    <button class="collapse-btn" id="settings-toggle">SETTINGS [-]</button>
+    <div id="settings-content">
+      <div class="settings-row">
+        <label>Discord DM Webhook</label>
+        <input type="url" id="setting-dm-webhook" />
+      </div>
+      <div class="settings-row">
+        <label>Discord Channel Webhook</label>
+        <input type="url" id="setting-channel-webhook" />
+      </div>
+      <div class="settings-row">
+        <label>Discord User ID</label>
+        <input type="text" id="setting-discord-id" />
+      </div>
+      <div class="settings-row">
+        <label>Summary Time (HH:MM)</label>
+        <input type="time" id="setting-summary-time" />
+      </div>
+      <div class="settings-row">
+        <label>Pre-start Seconds</label>
+        <input type="number" id="setting-prestart" value="5" min="1" max="30" />
+      </div>
+      <div class="settings-row">
+        <label>Timezone</label>
+        <input type="text" id="setting-timezone" value="auto" />
+      </div>
+      <button id="save-settings">SAVE</button>
+      <button id="signout-btn" style="margin-top:8px">SIGN OUT</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, Timestamp, collection, query, orderBy, limit, getDocs, writeBatch } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDMo9xyOaOi-x-EAtoK9HmUZNL97di7geI",
+  authDomain: "shamodoro-app.firebaseapp.com",
+  projectId: "shamodoro-app",
+  storageBucket: "shamodoro-app.firebasestorage.app",
+  messagingSenderId: "1088597408091",
+  appId: "1:1088597408091:web:460984fbbbe3485139c27e"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const functions = getFunctions(app);
+
+const state = {
+  panel: 'signin',
+  user: null,
+  userData: null,
+  current: null,
+  history: [],
+  settings: {},
+  timerInterval: null,
+  heartbeatInterval: null,
+  hiddenTimer: null,
+  prestartInterval: null,
+  prestartRemaining: 5,
+  generating: false,
+  away: false,
+  lastResolution: null,
+  resolving: false,
+  historyCollapsed: false,
+  settingsCollapsed: false,
+  hiddenAt: null,
+  historyUnsub: null,
+};
+
+// Helpers
+function nextCronTick(now = Date.now()) {
+  return new Date(Math.ceil(now / 60000) * 60000);
+}
+
+function fmtTime(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${sec.toString().padStart(2, '0')}`;
+}
+
+function stopTimer() {
+  if (state.timerInterval) { clearInterval(state.timerInterval); state.timerInterval = null; }
+}
+function stopHeartbeat() {
+  if (state.heartbeatInterval) { clearInterval(state.heartbeatInterval); state.heartbeatInterval = null; }
+}
+function stopPrestart() {
+  if (state.prestartInterval) { clearInterval(state.prestartInterval); state.prestartInterval = null; }
+}
+
+function switchPanel(name) {
+  state.panel = name;
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  const el = document.getElementById(name + '-panel');
+  if (el) el.classList.add('active');
+  saveViewState();
+}
+
+async function saveViewState() {
+  if (!state.user) return;
+  try {
+    await setDoc(doc(db, 'users', state.user.uid, 'viewState'), {
+      activePanel: state.panel,
+      draft: {
+        task: document.getElementById('task-input').value,
+        duration: parseInt(document.getElementById('duration-input').value, 10) || 25,
+      },
+      lastResolution: state.lastResolution,
+      acknowledged: !state.away,
+      ui: {
+        historyCollapsed: state.historyCollapsed,
+        settingsCollapsed: state.settingsCollapsed,
+      },
+      lastSeenAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (e) { /* no-op */ }
+}
+
+async function restoreViewState() {
+  const vsSnap = await getDoc(doc(db, 'users', state.user.uid, 'viewState'));
+  const currentSnap = await getDoc(doc(db, 'users', state.user.uid, 'current', 'session'));
+  if (vsSnap.exists()) {
+    const vs = vsSnap.data();
+    if (vs.draft) {
+      document.getElementById('task-input').value = vs.draft.task || '';
+      document.getElementById('duration-input').value = vs.draft.duration || 25;
+    }
+    state.historyCollapsed = vs.ui?.historyCollapsed ?? false;
+    state.settingsCollapsed = vs.ui?.settingsCollapsed ?? false;
+
+    if (vs.activePanel === 'prestart') {
+      state.panel = 'setup';
+      return;
+    }
+
+    if (vs.activePanel === 'timer') {
+      if (!currentSnap.exists()) {
+        state.panel = 'message';
+        state.away = true;
+        state.lastResolution = 'FAILURE';
+        const latestSnap = await getDocs(query(collection(db, 'users', state.user.uid, 'sessions'), orderBy('startedAt', 'desc'), limit(1)));
+        if (!latestSnap.empty) {
+          const data = latestSnap.docs[0].data();
+          state.lastResolution = data.state || 'FAILURE';
+          document.getElementById('message-text').textContent = data.message || 'Session resolved while away.';
+          state.generating = false;
         }
-      });
-    </script>
-  </body>
+      } else {
+        state.current = currentSnap.data();
+        if (state.current.expiresAt.toMillis() <= Date.now()) {
+          state.panel = 'message';
+          state.away = true;
+          state.lastResolution = 'FAILURE';
+        } else {
+          state.panel = 'timer';
+        }
+      }
+      return;
+    }
+
+    if (vs.activePanel === 'message') {
+      state.panel = 'message';
+      state.lastResolution = vs.lastResolution || null;
+      state.away = vs.acknowledged === false;
+      return;
+    }
+
+    state.panel = vs.activePanel || 'setup';
+  } else {
+    state.panel = currentSnap.exists() ? 'timer' : 'setup';
+    if (state.panel === 'timer') state.current = currentSnap.data();
+  }
+}
+
+async function loadSettings() {
+  const snap = await getDoc(doc(db, 'users', state.user.uid));
+  const data = snap.data() || {};
+  state.settings = data.settings || {};
+  document.getElementById('setting-dm-webhook').value = state.settings.dmWebhook || '';
+  document.getElementById('setting-channel-webhook').value = state.settings.channelWebhook || '';
+  document.getElementById('setting-discord-id').value = state.settings.discordUserId || '';
+  document.getElementById('setting-summary-time').value = state.settings.summaryTime || '';
+  document.getElementById('setting-prestart').value = state.settings.prestartSeconds ?? 5;
+  document.getElementById('setting-timezone').value = state.settings.timezone || 'auto';
+}
+
+async function saveSettings() {
+  const settings = {
+    dmWebhook: document.getElementById('setting-dm-webhook').value.trim(),
+    channelWebhook: document.getElementById('setting-channel-webhook').value.trim(),
+    discordUserId: document.getElementById('setting-discord-id').value.trim(),
+    summaryTime: document.getElementById('setting-summary-time').value,
+    prestartSeconds: parseInt(document.getElementById('setting-prestart').value, 10) || 5,
+    timezone: document.getElementById('setting-timezone').value.trim() || 'auto',
+  };
+  await setDoc(doc(db, 'users', state.user.uid), { settings }, { merge: true });
+  state.settings = settings;
+}
+
+function startHistoryListener() {
+  if (state.historyUnsub) state.historyUnsub();
+  const q = query(collection(db, 'users', state.user.uid, 'sessions'), orderBy('startedAt', 'desc'), limit(10));
+  state.historyUnsub = onSnapshot(q, (snap) => {
+    state.history = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderHistory();
+  });
+}
+
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  list.innerHTML = '';
+  let wins = 0, fails = 0, totalMin = 0;
+  state.history.forEach(h => {
+    if (h.state === 'SUCCESS') { wins++; totalMin += h.actualMinutes || h.durationMinutes; }
+    if (h.state === 'FAILURE') fails++;
+    const div = document.createElement('div');
+    div.className = 'history-item';
+    div.innerHTML = `<span>${h.taskTitle}</span><span style="color:${h.state==='SUCCESS'?'var(--green)':'var(--red)'}">${h.state}</span>`;
+    list.appendChild(div);
+  });
+  document.getElementById('stats-row').textContent = `${wins} wins • ${fails} fails • ${totalMin} min focused`;
+}
+
+function renderMessage() {
+  const title = state.lastResolution === 'FAILURE' ? 'FAILURE' : 'SUCCESS';
+  const el = document.getElementById('message-title');
+  el.textContent = title;
+  el.style.color = state.lastResolution === 'FAILURE' ? 'var(--red)' : 'var(--green)';
+  document.getElementById('away-banner').classList.toggle('collapsed', !state.away);
+  document.getElementById('recovery-row').style.display = state.lastResolution === 'FAILURE' ? 'block' : 'none';
+  if (state.generating) {
+    document.getElementById('message-text').textContent = 'Generating message...';
+    document.getElementById('message-text').classList.add('generating');
+  } else {
+    document.getElementById('message-text').classList.remove('generating');
+  }
+}
+
+function updateTimerDisplay() {
+  if (!state.current) return;
+  const remaining = state.current.expiresAt.toMillis() - Date.now();
+  const total = state.current.durationMinutes * 60000;
+  const elapsed = total - remaining;
+  const pct = Math.min(100, Math.max(0, (elapsed / total) * 100));
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('main-timer').textContent = fmtTime(remaining);
+  const timerEl = document.getElementById('main-timer');
+  timerEl.classList.remove('running', 'last-minute', 'success');
+  if (remaining <= 60000) timerEl.classList.add('last-minute');
+  else timerEl.classList.add('running');
+  document.getElementById('timer-task').textContent = state.current.taskTitle;
+  const next = nextCronTick();
+  document.getElementById('integrity-status').textContent = `INTEGRITY: OK • Next cron ${next.toLocaleTimeString()}`;
+}
+
+function startTimerLoop() {
+  stopTimer();
+  updateTimerDisplay();
+  state.timerInterval = setInterval(() => {
+    if (!state.current) { stopTimer(); return; }
+    const remaining = state.current.expiresAt.toMillis() - Date.now();
+    if (remaining <= 0) {
+      stopTimer();
+      resolveSession('FAILURE', 'Timer expired');
+      return;
+    }
+    updateTimerDisplay();
+  }, 250);
+}
+
+function startHeartbeat() {
+  stopHeartbeat();
+  state.heartbeatInterval = setInterval(async () => {
+    if (!state.user || !state.current) return;
+    try {
+      await updateDoc(doc(db, 'users', state.user.uid, 'current', 'session'), { lastHeartbeat: serverTimestamp() });
+    } catch (e) { /* no-op */ }
+  }, 15000);
+}
+
+function startPrestart() {
+  const seconds = parseInt(document.getElementById('setting-prestart').value, 10) || 5;
+  state.prestartRemaining = seconds;
+  document.getElementById('prestart-timer').textContent = seconds;
+  switchPanel('prestart');
+  state.prestartInterval = setInterval(() => {
+    state.prestartRemaining -= 1;
+    document.getElementById('prestart-timer').textContent = state.prestartRemaining;
+    if (state.prestartRemaining <= 0) {
+      stopPrestart();
+      commitSession();
+    }
+  }, 1000);
+}
+
+async function commitSession() {
+  const task = document.getElementById('task-input').value.trim() || 'Untitled';
+  const minutes = parseInt(document.getElementById('duration-input').value, 10) || 25;
+  const now = Date.now();
+  const session = {
+    taskTitle: task,
+    durationMinutes: minutes,
+    startedAt: Timestamp.fromMillis(now),
+    expiresAt: Timestamp.fromMillis(now + minutes * 60000),
+    lastHeartbeat: serverTimestamp(),
+    state: 'RUNNING',
+  };
+  await setDoc(doc(db, 'users', state.user.uid, 'current', 'session'), session);
+  state.current = session;
+  switchPanel('timer');
+  startTimerLoop();
+  startHeartbeat();
+}
+
+async function resolveSession(outcome, reason) {
+  if (!state.user || !state.current || state.resolving) return;
+  state.resolving = true;
+  stopTimer();
+  stopHeartbeat();
+  const taskTitle = state.current.taskTitle;
+  const now = Date.now();
+  const durationMs = now - state.current.startedAt.toMillis();
+  const durationMinutes = Math.round(durationMs / 60000);
+  const completionPercent = Math.min(100, Math.round((durationMs / (state.current.durationMinutes * 60000)) * 100));
+
+  let failStreak = state.userData?.failStreak || 0;
+  let winStreak = state.userData?.winStreak || 0;
+  if (outcome === 'FAILURE') { failStreak += 1; winStreak = 0; }
+  else { winStreak += 1; failStreak = 0; }
+
+  const currentSnap = await getDoc(doc(db, 'users', state.user.uid, 'current', 'session'));
+  if (!currentSnap.exists()) {
+    state.resolving = false;
+    state.away = true;
+    state.lastResolution = outcome;
+    switchPanel('message');
+    const latestSnap = await getDocs(query(collection(db, 'users', state.user.uid, 'sessions'), orderBy('startedAt', 'desc'), limit(1)));
+    if (!latestSnap.empty) {
+      document.getElementById('message-text').textContent = latestSnap.docs[0].data().message || 'Session resolved while away.';
+      state.generating = false;
+    }
+    renderMessage();
+    return;
+  }
+
+  const batch = writeBatch(db);
+  const sessionRef = doc(collection(db, 'users', state.user.uid, 'sessions'));
+  batch.set(sessionRef, {
+    taskTitle,
+    durationMinutes: state.current.durationMinutes,
+    startedAt: state.current.startedAt,
+    expiresAt: state.current.expiresAt,
+    resolvedAt: serverTimestamp(),
+    state: outcome,
+    actualMinutes: durationMinutes,
+    completionPercent: outcome === 'FAILURE' ? completionPercent : 100,
+    failureReason: outcome === 'FAILURE' ? reason : null,
+  });
+  batch.delete(doc(db, 'users', state.user.uid, 'current', 'session'));
+  batch.update(doc(db, 'users', state.user.uid), { winStreak, failStreak });
+  await batch.commit();
+
+  state.current = null;
+  state.userData = { ...state.userData, winStreak, failStreak };
+  state.lastResolution = outcome;
+  state.generating = true;
+  switchPanel('message');
+  renderMessage();
+
+  try {
+    const generateMessage = httpsCallable(functions, 'generateMessage');
+    const result = await generateMessage({
+      type: outcome === 'FAILURE' ? 'shame' : 'win',
+      taskTitle,
+      failStreak,
+      winStreak,
+      completionPercent: outcome === 'FAILURE' ? completionPercent : 100,
+      failureReason: reason,
+      durationMinutes,
+    });
+    const msg = result.data.message;
+    document.getElementById('message-text').textContent = msg;
+    await updateDoc(sessionRef, { message: msg });
+  } catch (e) {
+    document.getElementById('message-text').textContent = outcome === 'FAILURE' ? 'You failed. Try again.' : 'Good work.';
+  }
+  state.generating = false;
+  saveViewState();
+  state.resolving = false;
+}
+
+function render() {
+  document.getElementById('fail-streak').textContent = 'FAIL ' + (state.userData?.failStreak || 0);
+  document.getElementById('win-streak').textContent = 'WIN ' + (state.userData?.winStreak || 0);
+
+  switchPanel(state.panel);
+
+  if (state.panel === 'timer') {
+    if (state.current && !state.timerInterval) { startTimerLoop(); startHeartbeat(); }
+  } else {
+    stopTimer(); stopHeartbeat();
+  }
+
+  if (state.panel === 'message') renderMessage();
+
+  document.getElementById('history-content').classList.toggle('collapsed', state.historyCollapsed);
+  document.getElementById('settings-content').classList.toggle('collapsed', state.settingsCollapsed);
+  document.getElementById('history-toggle').textContent = 'SESSION HISTORY ' + (state.historyCollapsed ? '[+]' : '[-]');
+  document.getElementById('settings-toggle').textContent = 'SETTINGS ' + (state.settingsCollapsed ? '[+]' : '[-]');
+}
+
+// Auth
+onAuthStateChanged(auth, async (user) => {
+  if (user) {
+    state.user = user;
+    onSnapshot(doc(db, 'users', user.uid), (snap) => {
+      state.userData = snap.data() || {};
+      render();
+    });
+    onSnapshot(doc(db, 'users', user.uid, 'current', 'session'), (snap) => {
+      if (snap.exists()) {
+        state.current = snap.data();
+      } else {
+        if (state.current && state.panel === 'timer' && !state.resolving) {
+          // Disappeared unexpectedly (cron resolved)
+          state.away = true;
+          state.lastResolution = 'FAILURE';
+          switchPanel('message');
+          getDocs(query(collection(db, 'users', user.uid, 'sessions'), orderBy('startedAt', 'desc'), limit(1))).then(latestSnap => {
+            if (!latestSnap.empty) {
+              const data = latestSnap.docs[0].data();
+              state.lastResolution = data.state || 'FAILURE';
+              document.getElementById('message-text').textContent = data.message || 'Session resolved while away.';
+              state.generating = false;
+              renderMessage();
+            }
+          });
+        }
+        state.current = null;
+      }
+      render();
+    });
+    startHistoryListener();
+    await loadSettings();
+    await restoreViewState();
+    render();
+  } else {
+    state.user = null;
+    state.userData = null;
+    state.current = null;
+    if (state.historyUnsub) { state.historyUnsub(); state.historyUnsub = null; }
+    switchPanel('signin');
+    render();
+  }
+});
+
+// Event listeners
+document.getElementById('google-signin').addEventListener('click', () => {
+  signInWithPopup(auth, new GoogleAuthProvider());
+});
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  if (!state.user) return;
+  startPrestart();
+});
+
+document.getElementById('cancel-prestart').addEventListener('click', () => {
+  stopPrestart();
+  switchPanel('setup');
+});
+
+document.getElementById('done-btn').addEventListener('click', () => resolveSession('SUCCESS', 'User marked done'));
+document.getElementById('bail-btn').addEventListener('click', () => resolveSession('FAILURE', 'User bailed'));
+
+document.getElementById('new-session-btn').addEventListener('click', () => {
+  state.lastResolution = null;
+  state.away = false;
+  state.generating = false;
+  switchPanel('setup');
+});
+
+document.getElementById('save-settings').addEventListener('click', saveSettings);
+document.getElementById('signout-btn').addEventListener('click', () => signOut(auth));
+
+document.getElementById('history-toggle').addEventListener('click', () => {
+  state.historyCollapsed = !state.historyCollapsed;
+  render();
+});
+document.getElementById('settings-toggle').addEventListener('click', () => {
+  state.settingsCollapsed = !state.settingsCollapsed;
+  render();
+});
+
+document.querySelectorAll('.presets button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('duration-input').value = btn.dataset.min;
+  });
+});
+
+let draftTimeout;
+['task-input','duration-input'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    clearTimeout(draftTimeout);
+    draftTimeout = setTimeout(saveViewState, 500);
+  });
+});
+
+// Detectors
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    state.hiddenAt = Date.now();
+    state.hiddenTimer = setTimeout(() => {
+      if (document.hidden && state.current) resolveSession('FAILURE', 'Tab hidden > 30s');
+    }, 30000);
+  } else {
+    if (state.hiddenTimer) clearTimeout(state.hiddenTimer);
+    if (state.hiddenAt && state.current) {
+      if (Date.now() - state.hiddenAt > 30000) resolveSession('FAILURE', 'Tab hidden > 30s');
+    }
+    state.hiddenAt = null;
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  // Best-effort: no async writes here
+});
+
+// Init
+render();
+</script>
+</body>
 </html>
