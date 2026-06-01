@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head><title>Connecting...</title></head>
+<body style="background:#0a0a0a;color:#e8e8e8;font-family:monospace;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
+  <p id="msg">Connecting Discord...</p>
+  <script>
+    const code = new URLSearchParams(location.search).get('code');
+    const state = new URLSearchParams(location.search).get('state');
+    if (code && state === 'discord-channel' && window.opener) {
+      window.opener.postMessage({ type: 'discord-channel-code', code }, '*');
+      document.getElementById('msg').textContent = 'Connected! You can close this window.';
+      setTimeout(() => window.close(), 1000);
+    } else {
+      document.getElementById('msg').textContent = 'Something went wrong. Close this window and try again.';
+    }
+  </script>
+</body>
+</html>

@@ -87,7 +87,11 @@ input, select, textarea {
   <div id="signin-panel" class="panel active">
     <h2>IDENTIFY YOURSELF</h2>
     <div class="divider"></div>
-    <button id="google-signin">Sign in with Google</button>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button id="discord-signin" style="border-color:#5865F2;color:#5865F2">Sign in with Discord</button>
+      <button id="google-signin">Sign in with Google</button>
+    </div>
+    <p style="margin-top:12px;font-size:11px;color:var(--muted)">Discord sign-in auto-links your account — no manual setup needed.</p>
   </div>
 
   <div id="setup-panel" class="panel">
@@ -146,9 +150,9 @@ input, select, textarea {
   <div id="history-panel" class="panel">
     <button class="collapse-btn" id="history-toggle">SESSION HISTORY [-]</button>
     <div id="history-content">
+      <div id="stats-bar" style="display:flex;gap:16px;margin-bottom:12px;font-family:'Bebas Neue',sans-serif;font-size:20px"></div>
       <div id="history-list"></div>
-      <div class="divider"></div>
-      <div id="stats-row" style="font-size:12px;color:var(--muted)"></div>
+      <div id="stats-row" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
     </div>
   </div>
 
@@ -156,16 +160,16 @@ input, select, textarea {
     <button class="collapse-btn" id="settings-toggle">SETTINGS [-]</button>
     <div id="settings-content">
       <div class="settings-row">
-        <label>Discord DM Webhook</label>
-        <input type="url" id="setting-dm-webhook" />
+        <label>Discord Channel (public shame — streak 5+)</label>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+          <button id="connect-channel-btn" style="flex:0 0 auto">CONNECT CHANNEL</button>
+          <span id="channel-status" style="font-size:11px;color:var(--muted)"></span>
+        </div>
       </div>
-      <div class="settings-row">
-        <label>Discord Channel Webhook</label>
-        <input type="url" id="setting-channel-webhook" />
-      </div>
-      <div class="settings-row">
-        <label>Discord User ID</label>
-        <input type="text" id="setting-discord-id" />
+      <div class="settings-row" id="discord-id-row">
+        <label>Discord User ID (DMs for streak 1–4)</label>
+        <input type="text" id="setting-discord-id" placeholder="Developer Mode → right-click name → Copy ID" />
+        <span id="discord-id-status" style="font-size:11px;color:var(--muted);margin-top:4px;display:none"></span>
       </div>
       <div class="settings-row">
         <label>Summary Time (HH:MM)</label>
@@ -188,12 +192,14 @@ input, select, textarea {
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
+
 const SUPABASE_URL = 'https://ybzybcyaxbjzddtaghgh.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlienliY3lheGJqemRkdGFnaGdoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyOTM0NjIsImV4cCI6MjA5NTg2OTQ2Mn0.itju1p7vtwyq7fiGwEhlenZMua4WoFViVXutMIgcK2o';
-// Set this once Cloudflare Worker is deployed
-const WORKER_URL = '';
+const WORKER_URL = 'https://shamodoro-worker.shamodoro-services.workers.dev';
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { flowType: 'implicit' },
+});
 
 const state = {
   panel: 'signin',
@@ -345,18 +351,33 @@ async function loadSettings() {
   const { data } = await supabase.from('profiles').select().eq('id', state.user.id).maybeSingle();
   if (!data) return;
   state.settings = data;
-  document.getElementById('setting-dm-webhook').value = data.dm_webhook_url || '';
-  document.getElementById('setting-channel-webhook').value = data.channel_webhook_url || '';
-  document.getElementById('setting-discord-id').value = data.discord_user_id || '';
+
+  // Discord ID — auto-filled if signed in with Discord
+  const isDiscordAuth = state.user?.app_metadata?.provider === 'discord';
+  const discordIdInput = document.getElementById('setting-discord-id');
+  const discordIdStatus = document.getElementById('discord-id-status');
+  discordIdInput.value = data.discord_user_id || '';
+  if (isDiscordAuth && data.discord_user_id) {
+    discordIdInput.readOnly = true;
+    discordIdInput.style.opacity = '0.5';
+    discordIdStatus.textContent = '✓ Auto-linked from Discord sign-in';
+    discordIdStatus.style.display = 'block';
+  } else {
+    discordIdInput.readOnly = false;
+    discordIdInput.style.opacity = '';
+    discordIdStatus.style.display = 'none';
+  }
+
   document.getElementById('setting-summary-time').value = data.summary_time || '';
   document.getElementById('setting-prestart').value = data.pre_start_seconds ?? 5;
   document.getElementById('setting-timezone').value = data.timezone || 'auto';
+  const channelStatus = document.getElementById('channel-status');
+  channelStatus.textContent = data.channel_webhook_url ? '✓ CONNECTED' : 'NOT CONNECTED';
+  channelStatus.style.color = data.channel_webhook_url ? 'var(--green)' : 'var(--muted)';
 }
 
 async function saveSettings() {
   await supabase.from('profiles').update({
-    dm_webhook_url: document.getElementById('setting-dm-webhook').value.trim(),
-    channel_webhook_url: document.getElementById('setting-channel-webhook').value.trim(),
     discord_user_id: document.getElementById('setting-discord-id').value.trim(),
     summary_time: document.getElementById('setting-summary-time').value,
     pre_start_seconds: parseInt(document.getElementById('setting-prestart').value, 10) || 5,
@@ -365,10 +386,28 @@ async function saveSettings() {
   }).eq('id', state.user.id);
 }
 
+async function handleDiscordOAuthCallback(code, redirectUri) {
+  try {
+    const { data: { session: authSession } } = await supabase.auth.getSession();
+    const res = await fetch(`${WORKER_URL}/discord-oauth`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'Authorization': `Bearer ${authSession?.access_token}`,
+      },
+      body: JSON.stringify({ code, redirectUri }),
+    });
+    if (!res.ok) throw new Error('OAuth exchange failed');
+    await loadSettings();
+  } catch (e) {
+    console.error('Discord OAuth failed:', e);
+  }
+}
+
 async function loadHistory() {
   const { data } = await supabase.from('sessions')
     .select().eq('user_id', state.user.id)
-    .order('started_at', { ascending: false }).limit(10);
+    .order('started_at', { ascending: false }).limit(50);
   state.history = data || [];
   renderHistory();
 }
@@ -426,12 +465,56 @@ function renderHistory() {
       : h.duration_minutes;
     if (h.state === 'SUCCESS') { wins++; totalMin += actualMin; }
     if (h.state === 'FAILURE') fails++;
+    const color = h.state === 'SUCCESS' ? 'var(--green)' : 'var(--red)';
+    const msg = h.shame_message || h.win_message || '';
+    const date = h.started_at ? new Date(h.started_at) : null;
+    const timeStr = date ? date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
     const div = document.createElement('div');
     div.className = 'history-item';
-    div.innerHTML = `<span>${h.task_title}</span><span style="color:${h.state === 'SUCCESS' ? 'var(--green)' : 'var(--red)'}">${h.state}</span>`;
+    div.style.cssText = 'flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0';
+    div.innerHTML = `
+      <div style="display:flex;justify-content:space-between;width:100%;align-items:center">
+        <span style="font-weight:bold">${h.task_title}</span>
+        <span style="color:${color};font-family:'Bebas Neue',sans-serif;font-size:16px">${h.state}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;width:100%">
+        <span style="font-size:11px;color:var(--muted);font-style:italic;flex:1;padding-right:8px">${msg}</span>
+        <span style="font-size:11px;color:var(--muted);white-space:nowrap">${timeStr}</span>
+      </div>
+    `;
     list.appendChild(div);
   });
-  document.getElementById('stats-row').textContent = `${wins} wins • ${fails} fails • ${totalMin} min focused`;
+
+  const u = state.userData || {};
+  const allTimeSessions = u.total_sessions || 0;
+  const allTimeWins = u.total_wins || 0;
+  const allTimeMins = u.total_focus_minutes || 0;
+  const allTimeRate = allTimeSessions > 0 ? Math.round((allTimeWins / allTimeSessions) * 100) : 0;
+  const allTimeHours = Math.floor(allTimeMins / 60);
+  const allTimeMinsRem = allTimeMins % 60;
+  const focusedStr = allTimeHours > 0 ? `${allTimeHours}h ${allTimeMinsRem}m` : `${allTimeMins}m`;
+
+  document.getElementById('stats-bar').innerHTML = `
+    <div style="display:flex;gap:16px;flex-wrap:wrap;width:100%">
+      <div style="flex:1;min-width:100px;border:1px solid var(--border);padding:8px;text-align:center">
+        <div style="font-size:28px;color:var(--green)">${u.win_streak || 0}</div>
+        <div style="font-size:11px;color:var(--muted)">WIN STREAK</div>
+      </div>
+      <div style="flex:1;min-width:100px;border:1px solid var(--border);padding:8px;text-align:center">
+        <div style="font-size:28px;color:var(--red)">${u.fail_streak || 0}</div>
+        <div style="font-size:11px;color:var(--muted)">FAIL STREAK</div>
+      </div>
+      <div style="flex:1;min-width:100px;border:1px solid var(--border);padding:8px;text-align:center">
+        <div style="font-size:28px;color:var(--yellow)">${allTimeRate}%</div>
+        <div style="font-size:11px;color:var(--muted)">WIN RATE</div>
+      </div>
+      <div style="flex:1;min-width:100px;border:1px solid var(--border);padding:8px;text-align:center">
+        <div style="font-size:28px;color:var(--text)">${focusedStr}</div>
+        <div style="font-size:11px;color:var(--muted)">TOTAL FOCUS</div>
+      </div>
+    </div>
+  `;
+  document.getElementById('stats-row').textContent = `All time: ${allTimeSessions} sessions • ${allTimeWins} wins • ${allTimeSessions - allTimeWins} fails`;
 }
 
 function renderMessage() {
@@ -582,9 +665,16 @@ async function resolveSession(outcome, reason) {
     win_streak_at_time: winStreak,
   }).select().single();
 
+  const actualMins = Math.round((Date.now() - ts(state.current.started_at)) / 60000);
   await Promise.all([
     supabase.from('current_sessions').delete().eq('user_id', state.user.id),
-    supabase.from('profiles').update({ fail_streak: failStreak, win_streak: winStreak, updated_at: endedAt }).eq('id', state.user.id),
+    supabase.rpc('increment_profile_stats', {
+      uid: state.user.id,
+      is_win: outcome === 'SUCCESS',
+      focus_minutes: outcome === 'SUCCESS' ? actualMins : 0,
+      new_fail_streak: failStreak,
+      new_win_streak: winStreak,
+    }),
   ]);
 
   state.current = null;
@@ -596,9 +686,13 @@ async function resolveSession(outcome, reason) {
 
   try {
     if (!WORKER_URL) throw new Error('no worker');
+    const { data: { session: authSession } } = await supabase.auth.getSession();
     const res = await fetch(`${WORKER_URL}/generate-message`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        'Authorization': `Bearer ${authSession?.access_token}`,
+      },
       body: JSON.stringify({
         type: outcome === 'FAILURE' ? 'shame' : 'win',
         taskTitle,
@@ -630,6 +724,12 @@ function render() {
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   const el = document.getElementById(state.panel + '-panel');
   if (el) el.classList.add('active');
+
+  // History and settings are always visible when signed in
+  if (state.user) {
+    document.getElementById('history-panel').classList.add('active');
+    document.getElementById('settings-panel').classList.add('active');
+  }
 
   if (state.panel === 'timer') {
     if (state.current && !state.timerInterval) { startTimerLoop(); startHeartbeat(); }
@@ -664,6 +764,12 @@ supabase.auth.onAuthStateChange(async (event, session) => {
     await loadSettings();
     await restoreViewState();
     render();
+
+    if (window._pendingDiscordCode) {
+      const code = window._pendingDiscordCode;
+      window._pendingDiscordCode = null;
+      await handleDiscordOAuthCallback(code);
+    }
   } else {
     unsubscribeAll();
     stopTimer(); stopHeartbeat(); stopPrestart();
@@ -677,6 +783,13 @@ supabase.auth.onAuthStateChange(async (event, session) => {
 });
 
 // Event listeners
+document.getElementById('discord-signin').addEventListener('click', () => {
+  supabase.auth.signInWithOAuth({
+    provider: 'discord',
+    options: { redirectTo: window.location.origin },
+  });
+});
+
 document.getElementById('google-signin').addEventListener('click', () => {
   supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -706,6 +819,22 @@ document.getElementById('new-session-btn').addEventListener('click', () => {
 
 document.getElementById('save-settings').addEventListener('click', saveSettings);
 document.getElementById('signout-btn').addEventListener('click', () => supabase.auth.signOut());
+
+document.getElementById('connect-channel-btn').addEventListener('click', () => {
+  const callbackUrl = `${window.location.origin}/discord-callback.html`;
+  const redirectUri = encodeURIComponent(callbackUrl);
+  const popup = window.open(
+    `https://discord.com/oauth2/authorize?client_id=1488511837241737407&scope=webhook.incoming&redirect_uri=${redirectUri}&response_type=code&state=discord-channel`,
+    'discord-connect',
+    'width=520,height=720,left=400,top=100'
+  );
+  if (!popup) alert('Allow popups for shamodoro.pages.dev to connect Discord.');
+});
+
+window.addEventListener('message', async (e) => {
+  if (e.data?.type !== 'discord-channel-code') return;
+  await handleDiscordOAuthCallback(e.data.code, `${window.location.origin}/discord-callback.html`);
+});
 
 document.getElementById('history-toggle').addEventListener('click', () => {
   state.historyCollapsed = !state.historyCollapsed;
@@ -746,7 +875,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Init
+// Init — check for existing session on load (handles page refreshes)
+supabase.auth.getSession().then(({ data: { session } }) => {
+  if (session?.user && !state.user) {
+    render();
+  }
+});
+
 render();
 </script>
 </body>
