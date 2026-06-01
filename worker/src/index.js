@@ -344,8 +344,8 @@ async function handleCronTick(env) {
         method: 'POST',
         body: {
           uid,
-          is_win: outcome === 'SUCCESS',
-          focus_minutes: outcome === 'SUCCESS' ? durationMinutes : 0,
+          is_win: false,
+          focus_minutes: 0,
           new_fail_streak: failStreak,
           new_win_streak: winStreak,
         },

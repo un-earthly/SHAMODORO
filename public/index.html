@@ -198,7 +198,7 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const WORKER_URL = 'https://shamodoro-worker.shamodoro-services.workers.dev';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { flowType: 'implicit' },
+  auth: { flowType: 'pkce' },
 });
 
 const state = {
@@ -872,13 +872,6 @@ document.addEventListener('visibilitychange', () => {
       if (Date.now() - state.hiddenAt > 30000) resolveSession('FAILURE', 'Tab hidden > 30s');
     }
     state.hiddenAt = null;
-  }
-});
-
-// Init — check for existing session on load (handles page refreshes)
-supabase.auth.getSession().then(({ data: { session } }) => {
-  if (session?.user && !state.user) {
-    render();
   }
 });
 
