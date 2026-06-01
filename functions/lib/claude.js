@@ -1,28 +1,26 @@
-const CLAUDE_API_KEY = process.env.CLAUDE_API_KEY;
-const CLAUDE_MODEL = 'claude-sonnet-4-20250514';
-const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const OPENAI_MODEL = 'gpt-4o';
+const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
 
 async function callClaude({ system, messages, maxTokens = 300 }) {
-  const res = await fetch(CLAUDE_URL, {
+  const res = await fetch(OPENAI_URL, {
     method: 'POST',
     headers: {
-      'x-api-key': CLAUDE_API_KEY,
-      'anthropic-version': '2023-06-01',
+      'Authorization': `Bearer ${OPENAI_API_KEY}`,
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: CLAUDE_MODEL,
+      model: OPENAI_MODEL,
       max_tokens: maxTokens,
-      system,
-      messages,
+      messages: [{ role: 'system', content: system }, ...messages],
     }),
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`Claude API error ${res.status}: ${text}`);
+    throw new Error(`OpenAI API error ${res.status}: ${text}`);
   }
   const data = await res.json();
-  return data.content?.[0]?.text || '';
+  return data.choices?.[0]?.message?.content || '';
 }
 
 async function generateShame({ taskTitle, failStreak, completionPercent, timeOfDay, failureReason }) {

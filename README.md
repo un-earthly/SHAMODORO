@@ -22,7 +22,7 @@ npx -y firebase-tools@latest use shamodoro-app
 Set the following secrets:
 
 ```bash
-npx -y firebase-tools@latest functions:secrets:set CLAUDE_API_KEY
+npx -y firebase-tools@latest functions:secrets:set OPENAI_API_KEY
 npx -y firebase-tools@latest functions:secrets:set DISCORD_PUBLIC_KEY
 npx -y firebase-tools@latest functions:secrets:set DISCORD_APP_ID
 npx -y firebase-tools@latest functions:secrets:set DISCORD_BOT_TOKEN

@@ -23,7 +23,7 @@ async function getUidFromDiscordId(discordUserId) {
 }
 
 // 10.1 generateMessage
-exports.generateMessage = onCall({ secrets: ['CLAUDE_API_KEY'] }, async (request) => {
+exports.generateMessage = onCall({ secrets: ['OPENAI_API_KEY'] }, async (request) => {
   const { auth } = request;
   if (!auth) throw new HttpsError('unauthenticated', 'Login required');
   const uid = auth.uid;
@@ -52,7 +52,7 @@ exports.generateMessage = onCall({ secrets: ['CLAUDE_API_KEY'] }, async (request
 });
 
 // 10.2 discordInteractions
-exports.discordInteractions = onRequest({ secrets: ['DISCORD_PUBLIC_KEY', 'CLAUDE_API_KEY', 'DISCORD_APP_ID'] }, async (req, res) => {
+exports.discordInteractions = onRequest({ secrets: ['DISCORD_PUBLIC_KEY', 'OPENAI_API_KEY', 'DISCORD_APP_ID'] }, async (req, res) => {
   const signature = req.headers['x-signature-ed25519'];
   const timestamp = req.headers['x-signature-timestamp'];
 
@@ -202,7 +202,7 @@ exports.discordInteractions = onRequest({ secrets: ['DISCORD_PUBLIC_KEY', 'CLAUD
 });
 
 // 10.3 cronTick
-exports.cronTick = onSchedule({ schedule: 'every 1 minutes', secrets: ['CLAUDE_API_KEY', 'DISCORD_BOT_TOKEN'] }, async (event) => {
+exports.cronTick = onSchedule({ schedule: 'every 1 minutes', secrets: ['OPENAI_API_KEY', 'DISCORD_BOT_TOKEN'] }, async (event) => {
   const db = getFirestore();
   const now = Date.now();
   const staleThreshold = Timestamp.fromMillis(now - 75000); // 75s

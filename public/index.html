@@ -186,24 +186,14 @@ input, select, textarea {
 </div>
 
 <script type="module">
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, Timestamp, collection, query, orderBy, limit, getDocs, writeBatch } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-const firebaseConfig = {
-  apiKey: "AIzaSyDMo9xyOaOi-x-EAtoK9HmUZNL97di7geI",
-  authDomain: "shamodoro-app.firebaseapp.com",
-  projectId: "shamodoro-app",
-  storageBucket: "shamodoro-app.firebasestorage.app",
-  messagingSenderId: "1088597408091",
-  appId: "1:1088597408091:web:460984fbbbe3485139c27e"
-};
+const SUPABASE_URL = 'https://ybzybcyaxbjzddtaghgh.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlienliY3lheGJqemRkdGFnaGdoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyOTM0NjIsImV4cCI6MjA5NTg2OTQ2Mn0.itju1p7vtwyq7fiGwEhlenZMua4WoFViVXutMIgcK2o';
+// Set this once Cloudflare Worker is deployed
+const WORKER_URL = '';
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = initializeFirestore(app, { localCache: persistentLocalCache() });
-const functions = getFunctions(app, 'asia-south1');
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const state = {
   panel: 'signin',
@@ -224,10 +214,14 @@ const state = {
   historyCollapsed: false,
   settingsCollapsed: false,
   hiddenAt: null,
-  historyUnsub: null,
+  channels: [],
 };
 
-// Helpers
+function ts(isoOrObj) {
+  if (!isoOrObj) return 0;
+  return new Date(isoOrObj).getTime();
+}
+
 function nextCronTick(now = Date.now()) {
   return new Date(Math.ceil(now / 60000) * 60000);
 }
@@ -249,6 +243,11 @@ function stopPrestart() {
   if (state.prestartInterval) { clearInterval(state.prestartInterval); state.prestartInterval = null; }
 }
 
+function unsubscribeAll() {
+  state.channels.forEach(ch => supabase.removeChannel(ch));
+  state.channels = [];
+}
+
 function switchPanel(name) {
   state.panel = name;
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -260,29 +259,32 @@ function switchPanel(name) {
 async function saveViewState() {
   if (!state.user) return;
   try {
-    await setDoc(doc(db, 'users', state.user.uid, 'viewState'), {
-      activePanel: state.panel,
+    await supabase.from('view_states').upsert({
+      user_id: state.user.id,
+      active_panel: state.panel,
       draft: {
         task: document.getElementById('task-input').value,
         duration: parseInt(document.getElementById('duration-input').value, 10) || 25,
       },
-      lastResolution: state.lastResolution,
+      last_resolution: state.lastResolution,
       acknowledged: !state.away,
       ui: {
         historyCollapsed: state.historyCollapsed,
         settingsCollapsed: state.settingsCollapsed,
       },
-      lastSeenAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      last_seen_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     });
   } catch (e) { /* no-op */ }
 }
 
 async function restoreViewState() {
-  const vsSnap = await getDoc(doc(db, 'users', state.user.uid, 'viewState'));
-  const currentSnap = await getDoc(doc(db, 'users', state.user.uid, 'current', 'session'));
-  if (vsSnap.exists()) {
-    const vs = vsSnap.data();
+  const [{ data: vs }, { data: current }] = await Promise.all([
+    supabase.from('view_states').select().eq('user_id', state.user.id).maybeSingle(),
+    supabase.from('current_sessions').select().eq('user_id', state.user.id).maybeSingle(),
+  ]);
+
+  if (vs) {
     if (vs.draft) {
       document.getElementById('task-input').value = vs.draft.task || '';
       document.getElementById('duration-input').value = vs.draft.duration || 25;
@@ -290,26 +292,27 @@ async function restoreViewState() {
     state.historyCollapsed = vs.ui?.historyCollapsed ?? false;
     state.settingsCollapsed = vs.ui?.settingsCollapsed ?? false;
 
-    if (vs.activePanel === 'prestart') {
+    if (vs.active_panel === 'prestart') {
       state.panel = 'setup';
       return;
     }
 
-    if (vs.activePanel === 'timer') {
-      if (!currentSnap.exists()) {
+    if (vs.active_panel === 'timer') {
+      if (!current) {
         state.panel = 'message';
         state.away = true;
         state.lastResolution = 'FAILURE';
-        const latestSnap = await getDocs(query(collection(db, 'users', state.user.uid, 'sessions'), orderBy('startedAt', 'desc'), limit(1)));
-        if (!latestSnap.empty) {
-          const data = latestSnap.docs[0].data();
-          state.lastResolution = data.state || 'FAILURE';
-          document.getElementById('message-text').textContent = data.message || 'Session resolved while away.';
+        const { data: latest } = await supabase.from('sessions')
+          .select().eq('user_id', state.user.id)
+          .order('started_at', { ascending: false }).limit(1).maybeSingle();
+        if (latest) {
+          state.lastResolution = latest.state || 'FAILURE';
+          document.getElementById('message-text').textContent = latest.shame_message || latest.win_message || 'Session resolved while away.';
           state.generating = false;
         }
       } else {
-        state.current = currentSnap.data();
-        if (state.current.expiresAt.toMillis() <= Date.now()) {
+        state.current = current;
+        if (ts(current.expires_at) <= Date.now()) {
           state.panel = 'message';
           state.away = true;
           state.lastResolution = 'FAILURE';
@@ -320,52 +323,97 @@ async function restoreViewState() {
       return;
     }
 
-    if (vs.activePanel === 'message') {
+    if (vs.active_panel === 'message') {
       state.panel = 'message';
-      state.lastResolution = vs.lastResolution || null;
+      state.lastResolution = vs.last_resolution || null;
       state.away = vs.acknowledged === false;
       return;
     }
 
-    state.panel = vs.activePanel || 'setup';
+    state.panel = vs.active_panel || 'setup';
   } else {
-    state.panel = currentSnap.exists() ? 'timer' : 'setup';
-    if (state.panel === 'timer') state.current = currentSnap.data();
+    if (current) {
+      state.current = current;
+      state.panel = 'timer';
+    } else {
+      state.panel = 'setup';
+    }
   }
 }
 
 async function loadSettings() {
-  const snap = await getDoc(doc(db, 'users', state.user.uid));
-  const data = snap.data() || {};
-  state.settings = data.settings || {};
-  document.getElementById('setting-dm-webhook').value = state.settings.dmWebhook || '';
-  document.getElementById('setting-channel-webhook').value = state.settings.channelWebhook || '';
-  document.getElementById('setting-discord-id').value = state.settings.discordUserId || '';
-  document.getElementById('setting-summary-time').value = state.settings.summaryTime || '';
-  document.getElementById('setting-prestart').value = state.settings.prestartSeconds ?? 5;
-  document.getElementById('setting-timezone').value = state.settings.timezone || 'auto';
+  const { data } = await supabase.from('profiles').select().eq('id', state.user.id).maybeSingle();
+  if (!data) return;
+  state.settings = data;
+  document.getElementById('setting-dm-webhook').value = data.dm_webhook_url || '';
+  document.getElementById('setting-channel-webhook').value = data.channel_webhook_url || '';
+  document.getElementById('setting-discord-id').value = data.discord_user_id || '';
+  document.getElementById('setting-summary-time').value = data.summary_time || '';
+  document.getElementById('setting-prestart').value = data.pre_start_seconds ?? 5;
+  document.getElementById('setting-timezone').value = data.timezone || 'auto';
 }
 
 async function saveSettings() {
-  const settings = {
-    dmWebhook: document.getElementById('setting-dm-webhook').value.trim(),
-    channelWebhook: document.getElementById('setting-channel-webhook').value.trim(),
-    discordUserId: document.getElementById('setting-discord-id').value.trim(),
-    summaryTime: document.getElementById('setting-summary-time').value,
-    prestartSeconds: parseInt(document.getElementById('setting-prestart').value, 10) || 5,
+  await supabase.from('profiles').update({
+    dm_webhook_url: document.getElementById('setting-dm-webhook').value.trim(),
+    channel_webhook_url: document.getElementById('setting-channel-webhook').value.trim(),
+    discord_user_id: document.getElementById('setting-discord-id').value.trim(),
+    summary_time: document.getElementById('setting-summary-time').value,
+    pre_start_seconds: parseInt(document.getElementById('setting-prestart').value, 10) || 5,
     timezone: document.getElementById('setting-timezone').value.trim() || 'auto',
-  };
-  await setDoc(doc(db, 'users', state.user.uid), { settings }, { merge: true });
-  state.settings = settings;
+    updated_at: new Date().toISOString(),
+  }).eq('id', state.user.id);
 }
 
-function startHistoryListener() {
-  if (state.historyUnsub) state.historyUnsub();
-  const q = query(collection(db, 'users', state.user.uid, 'sessions'), orderBy('startedAt', 'desc'), limit(10));
-  state.historyUnsub = onSnapshot(q, (snap) => {
-    state.history = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    renderHistory();
-  });
+async function loadHistory() {
+  const { data } = await supabase.from('sessions')
+    .select().eq('user_id', state.user.id)
+    .order('started_at', { ascending: false }).limit(10);
+  state.history = data || [];
+  renderHistory();
+}
+
+function startRealtimeSubscriptions() {
+  const profileCh = supabase.channel('profile-' + state.user.id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${state.user.id}` },
+      payload => { state.userData = payload.new; render(); })
+    .subscribe();
+
+  const sessionCh = supabase.channel('current-session-' + state.user.id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'current_sessions', filter: `user_id=eq.${state.user.id}` },
+      payload => {
+        if (payload.eventType === 'DELETE') {
+          if (state.current && state.panel === 'timer' && !state.resolving) {
+            state.away = true;
+            state.lastResolution = 'FAILURE';
+            supabase.from('sessions').select().eq('user_id', state.user.id)
+              .order('started_at', { ascending: false }).limit(1).maybeSingle()
+              .then(({ data }) => {
+                if (data) {
+                  state.lastResolution = data.state || 'FAILURE';
+                  document.getElementById('message-text').textContent = data.shame_message || data.win_message || 'Session resolved while away.';
+                  state.generating = false;
+                  renderMessage();
+                }
+              });
+            state.current = null;
+            switchPanel('message');
+          } else {
+            state.current = null;
+          }
+        } else {
+          state.current = payload.new;
+        }
+        render();
+      })
+    .subscribe();
+
+  const historyCh = supabase.channel('sessions-' + state.user.id)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sessions', filter: `user_id=eq.${state.user.id}` },
+      () => loadHistory())
+    .subscribe();
+
+  state.channels.push(profileCh, sessionCh, historyCh);
 }
 
 function renderHistory() {
@@ -373,11 +421,14 @@ function renderHistory() {
   list.innerHTML = '';
   let wins = 0, fails = 0, totalMin = 0;
   state.history.forEach(h => {
-    if (h.state === 'SUCCESS') { wins++; totalMin += h.actualMinutes || h.durationMinutes; }
+    const actualMin = h.ended_at && h.started_at
+      ? Math.round((ts(h.ended_at) - ts(h.started_at)) / 60000)
+      : h.duration_minutes;
+    if (h.state === 'SUCCESS') { wins++; totalMin += actualMin; }
     if (h.state === 'FAILURE') fails++;
     const div = document.createElement('div');
     div.className = 'history-item';
-    div.innerHTML = `<span>${h.taskTitle}</span><span style="color:${h.state==='SUCCESS'?'var(--green)':'var(--red)'}">${h.state}</span>`;
+    div.innerHTML = `<span>${h.task_title}</span><span style="color:${h.state === 'SUCCESS' ? 'var(--green)' : 'var(--red)'}">${h.state}</span>`;
     list.appendChild(div);
   });
   document.getElementById('stats-row').textContent = `${wins} wins • ${fails} fails • ${totalMin} min focused`;
@@ -400,8 +451,8 @@ function renderMessage() {
 
 function updateTimerDisplay() {
   if (!state.current) return;
-  const remaining = state.current.expiresAt.toMillis() - Date.now();
-  const total = state.current.durationMinutes * 60000;
+  const remaining = ts(state.current.expires_at) - Date.now();
+  const total = state.current.duration_minutes * 60000;
   const elapsed = total - remaining;
   const pct = Math.min(100, Math.max(0, (elapsed / total) * 100));
   document.getElementById('progress-fill').style.width = pct + '%';
@@ -410,7 +461,7 @@ function updateTimerDisplay() {
   timerEl.classList.remove('running', 'last-minute', 'success');
   if (remaining <= 60000) timerEl.classList.add('last-minute');
   else timerEl.classList.add('running');
-  document.getElementById('timer-task').textContent = state.current.taskTitle;
+  document.getElementById('timer-task').textContent = state.current.task_title;
   const next = nextCronTick();
   document.getElementById('integrity-status').textContent = `INTEGRITY: OK • Next cron ${next.toLocaleTimeString()}`;
 }
@@ -420,7 +471,7 @@ function startTimerLoop() {
   updateTimerDisplay();
   state.timerInterval = setInterval(() => {
     if (!state.current) { stopTimer(); return; }
-    const remaining = state.current.expiresAt.toMillis() - Date.now();
+    const remaining = ts(state.current.expires_at) - Date.now();
     if (remaining <= 0) {
       stopTimer();
       resolveSession('FAILURE', 'Timer expired');
@@ -435,7 +486,9 @@ function startHeartbeat() {
   state.heartbeatInterval = setInterval(async () => {
     if (!state.user || !state.current) return;
     try {
-      await updateDoc(doc(db, 'users', state.user.uid, 'current', 'session'), { lastHeartbeat: serverTimestamp() });
+      await supabase.from('current_sessions')
+        .update({ last_heartbeat: new Date().toISOString() })
+        .eq('user_id', state.user.id);
     } catch (e) { /* no-op */ }
   }, 15000);
 }
@@ -459,19 +512,25 @@ async function commitSession() {
   const task = document.getElementById('task-input').value.trim() || 'Untitled';
   const minutes = parseInt(document.getElementById('duration-input').value, 10) || 25;
   const now = Date.now();
-  const session = {
-    taskTitle: task,
-    durationMinutes: minutes,
-    startedAt: Timestamp.fromMillis(now),
-    expiresAt: Timestamp.fromMillis(now + minutes * 60000),
-    lastHeartbeat: serverTimestamp(),
-    state: 'RUNNING',
-  };
-  await setDoc(doc(db, 'users', state.user.uid, 'current', 'session'), session);
-  state.current = session;
-  switchPanel('timer');
-  startTimerLoop();
-  startHeartbeat();
+  try {
+    const { data: session, error } = await supabase.from('current_sessions').insert({
+      user_id: state.user.id,
+      task_title: task,
+      duration_minutes: minutes,
+      started_at: new Date(now).toISOString(),
+      expires_at: new Date(now + minutes * 60000).toISOString(),
+      last_heartbeat: new Date().toISOString(),
+      state: 'RUNNING',
+    }).select().single();
+    if (error) throw error;
+    state.current = session;
+    switchPanel('timer');
+    startTimerLoop();
+    startHeartbeat();
+  } catch (e) {
+    console.error('commitSession failed:', e);
+    switchPanel('setup'); // fall back safely instead of freezing
+  }
 }
 
 async function resolveSession(outcome, reason) {
@@ -479,83 +538,98 @@ async function resolveSession(outcome, reason) {
   state.resolving = true;
   stopTimer();
   stopHeartbeat();
-  const taskTitle = state.current.taskTitle;
-  const now = Date.now();
-  const durationMs = now - state.current.startedAt.toMillis();
-  const durationMinutes = Math.round(durationMs / 60000);
-  const completionPercent = Math.min(100, Math.round((durationMs / (state.current.durationMinutes * 60000)) * 100));
 
-  let failStreak = state.userData?.failStreak || 0;
-  let winStreak = state.userData?.winStreak || 0;
+  const taskTitle = state.current.task_title;
+  const now = Date.now();
+  const durationMs = now - ts(state.current.started_at);
+  const durationMinutes = Math.round(durationMs / 60000);
+  const completionPercent = Math.min(100, Math.round((durationMs / (state.current.duration_minutes * 60000)) * 100));
+
+  let failStreak = (state.userData?.fail_streak || 0);
+  let winStreak = (state.userData?.win_streak || 0);
   if (outcome === 'FAILURE') { failStreak += 1; winStreak = 0; }
   else { winStreak += 1; failStreak = 0; }
 
-  const currentSnap = await getDoc(doc(db, 'users', state.user.uid, 'current', 'session'));
-  if (!currentSnap.exists()) {
+  // Idempotency: bail if session already gone
+  const { data: existing } = await supabase.from('current_sessions').select('id').eq('user_id', state.user.id).maybeSingle();
+  if (!existing) {
     state.resolving = false;
     state.away = true;
     state.lastResolution = outcome;
     switchPanel('message');
-    const latestSnap = await getDocs(query(collection(db, 'users', state.user.uid, 'sessions'), orderBy('startedAt', 'desc'), limit(1)));
-    if (!latestSnap.empty) {
-      document.getElementById('message-text').textContent = latestSnap.docs[0].data().message || 'Session resolved while away.';
+    const { data: latest } = await supabase.from('sessions').select()
+      .eq('user_id', state.user.id).order('started_at', { ascending: false }).limit(1).maybeSingle();
+    if (latest) {
+      document.getElementById('message-text').textContent = latest.shame_message || latest.win_message || 'Session resolved while away.';
       state.generating = false;
     }
     renderMessage();
     return;
   }
 
-  const batch = writeBatch(db);
-  const sessionRef = doc(collection(db, 'users', state.user.uid, 'sessions'));
-  batch.set(sessionRef, {
-    taskTitle,
-    durationMinutes: state.current.durationMinutes,
-    startedAt: state.current.startedAt,
-    expiresAt: state.current.expiresAt,
-    resolvedAt: serverTimestamp(),
+  const endedAt = new Date().toISOString();
+
+  const { data: sessionRecord } = await supabase.from('sessions').insert({
+    user_id: state.user.id,
+    task_title: taskTitle,
+    duration_minutes: state.current.duration_minutes,
+    started_at: state.current.started_at,
+    ended_at: endedAt,
     state: outcome,
-    actualMinutes: durationMinutes,
-    completionPercent: outcome === 'FAILURE' ? completionPercent : 100,
-    failureReason: outcome === 'FAILURE' ? reason : null,
-  });
-  batch.delete(doc(db, 'users', state.user.uid, 'current', 'session'));
-  batch.update(doc(db, 'users', state.user.uid), { winStreak, failStreak });
-  await batch.commit();
+    failure_reason: outcome === 'FAILURE' ? reason : null,
+    completion_percent: outcome === 'FAILURE' ? completionPercent : 100,
+    fail_streak_at_time: failStreak,
+    win_streak_at_time: winStreak,
+  }).select().single();
+
+  await Promise.all([
+    supabase.from('current_sessions').delete().eq('user_id', state.user.id),
+    supabase.from('profiles').update({ fail_streak: failStreak, win_streak: winStreak, updated_at: endedAt }).eq('id', state.user.id),
+  ]);
 
   state.current = null;
-  state.userData = { ...state.userData, winStreak, failStreak };
+  state.userData = { ...state.userData, fail_streak: failStreak, win_streak: winStreak };
   state.lastResolution = outcome;
   state.generating = true;
   switchPanel('message');
   renderMessage();
 
   try {
-    const generateMessage = httpsCallable(functions, 'generateMessage');
-    const result = await generateMessage({
-      type: outcome === 'FAILURE' ? 'shame' : 'win',
-      taskTitle,
-      failStreak,
-      winStreak,
-      completionPercent: outcome === 'FAILURE' ? completionPercent : 100,
-      failureReason: reason,
-      durationMinutes,
+    if (!WORKER_URL) throw new Error('no worker');
+    const res = await fetch(`${WORKER_URL}/generate-message`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        type: outcome === 'FAILURE' ? 'shame' : 'win',
+        taskTitle,
+        failStreak,
+        winStreak,
+        completionPercent: outcome === 'FAILURE' ? completionPercent : 100,
+        failureReason: reason,
+        durationMinutes,
+        userId: state.user.id,
+        sessionId: sessionRecord?.id,
+      }),
     });
-    const msg = result.data.message;
-    document.getElementById('message-text').textContent = msg;
-    await updateDoc(sessionRef, { message: msg });
+    if (!res.ok) throw new Error('worker error');
+    const { message } = await res.json();
+    document.getElementById('message-text').textContent = message;
   } catch (e) {
     document.getElementById('message-text').textContent = outcome === 'FAILURE' ? 'You failed. Try again.' : 'Good work.';
   }
+
   state.generating = false;
   saveViewState();
   state.resolving = false;
 }
 
 function render() {
-  document.getElementById('fail-streak').textContent = 'FAIL ' + (state.userData?.failStreak || 0);
-  document.getElementById('win-streak').textContent = 'WIN ' + (state.userData?.winStreak || 0);
+  document.getElementById('fail-streak').textContent = 'FAIL ' + (state.userData?.fail_streak || 0);
+  document.getElementById('win-streak').textContent = 'WIN ' + (state.userData?.win_streak || 0);
 
-  switchPanel(state.panel);
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  const el = document.getElementById(state.panel + '-panel');
+  if (el) el.classList.add('active');
 
   if (state.panel === 'timer') {
     if (state.current && !state.timerInterval) { startTimerLoop(); startHeartbeat(); }
@@ -572,53 +646,42 @@ function render() {
 }
 
 // Auth
-onAuthStateChanged(auth, async (user) => {
-  if (user) {
-    state.user = user;
-    onSnapshot(doc(db, 'users', user.uid), (snap) => {
-      state.userData = snap.data() || {};
-      render();
-    });
-    onSnapshot(doc(db, 'users', user.uid, 'current', 'session'), (snap) => {
-      if (snap.exists()) {
-        state.current = snap.data();
-      } else {
-        if (state.current && state.panel === 'timer' && !state.resolving) {
-          // Disappeared unexpectedly (cron resolved)
-          state.away = true;
-          state.lastResolution = 'FAILURE';
-          switchPanel('message');
-          getDocs(query(collection(db, 'users', user.uid, 'sessions'), orderBy('startedAt', 'desc'), limit(1))).then(latestSnap => {
-            if (!latestSnap.empty) {
-              const data = latestSnap.docs[0].data();
-              state.lastResolution = data.state || 'FAILURE';
-              document.getElementById('message-text').textContent = data.message || 'Session resolved while away.';
-              state.generating = false;
-              renderMessage();
-            }
-          });
-        }
-        state.current = null;
-      }
-      render();
-    });
-    startHistoryListener();
+supabase.auth.onAuthStateChange(async (event, session) => {
+  if (session?.user) {
+    if (state.user?.id === session.user.id) return; // already set up for this user
+    state.user = session.user;
+
+    unsubscribeAll(); // clear any stale channels before resubscribing
+
+    // Ensure profile row exists (handles broken trigger on first sign-up)
+    await supabase.from('profiles').upsert({ id: session.user.id }, { onConflict: 'id', ignoreDuplicates: true });
+
+    const { data: profile } = await supabase.from('profiles').select().eq('id', session.user.id).maybeSingle();
+    state.userData = profile || {};
+
+    startRealtimeSubscriptions();
+    await loadHistory();
     await loadSettings();
     await restoreViewState();
     render();
   } else {
+    unsubscribeAll();
+    stopTimer(); stopHeartbeat(); stopPrestart();
     state.user = null;
     state.userData = null;
     state.current = null;
-    if (state.historyUnsub) { state.historyUnsub(); state.historyUnsub = null; }
-    switchPanel('signin');
+    state.history = [];
+    state.panel = 'signin';
     render();
   }
 });
 
 // Event listeners
 document.getElementById('google-signin').addEventListener('click', () => {
-  signInWithPopup(auth, new GoogleAuthProvider());
+  supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin },
+  });
 });
 
 document.getElementById('start-btn').addEventListener('click', () => {
@@ -642,7 +705,7 @@ document.getElementById('new-session-btn').addEventListener('click', () => {
 });
 
 document.getElementById('save-settings').addEventListener('click', saveSettings);
-document.getElementById('signout-btn').addEventListener('click', () => signOut(auth));
+document.getElementById('signout-btn').addEventListener('click', () => supabase.auth.signOut());
 
 document.getElementById('history-toggle').addEventListener('click', () => {
   state.historyCollapsed = !state.historyCollapsed;
@@ -660,14 +723,14 @@ document.querySelectorAll('.presets button').forEach(btn => {
 });
 
 let draftTimeout;
-['task-input','duration-input'].forEach(id => {
+['task-input', 'duration-input'].forEach(id => {
   document.getElementById(id).addEventListener('input', () => {
     clearTimeout(draftTimeout);
     draftTimeout = setTimeout(saveViewState, 500);
   });
 });
 
-// Detectors
+// Failure detectors
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     state.hiddenAt = Date.now();
@@ -681,10 +744,6 @@ document.addEventListener('visibilitychange', () => {
     }
     state.hiddenAt = null;
   }
-});
-
-window.addEventListener('beforeunload', () => {
-  // Best-effort: no async writes here
 });
 
 // Init
